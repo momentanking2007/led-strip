@@ -48,22 +48,60 @@ nav button{font-size:13px;padding:10px 2px}
 <section><h2>Bluetooth color</h2><div id="wheel" aria-label="Color wheel"><i id="dot"></i></div>
 <div class="rgb card"><label>R<input type="number" inputmode="numeric" min="0" max="255" value="255"></label><label>G<input type="number" inputmode="numeric" min="0" max="255" value="120"></label><label>B<input type="number" inputmode="numeric" min="0" max="255" value="0"></label><button id="go">Set color</button></div>
 <input type="hidden" id="pick" value="#ff7800"></section>
-<section><label class="card">LEDs: <b id="nv">300</b><input type="range" id="n" min="10" max="300" step="10" value="300"></label>
+<section><div class="card">LEDs lit: <b id="nv">1 - 300</b> (<span id="cnt">300</span>)
+<label>From<input type="range" id="from" min="1" max="300" value="1"></label>
+<label>To<input type="range" id="to" min="1" max="300" value="300"></label></div>
 <label class="card">Brightness: <b id="bv">255</b><input type="range" id="b" min="5" max="255" value="255"></label><label class="card">Shuffle every <b id="sv">10</b> s<input type="range" id="sec" min="3" max="60" value="10"></label><div id="amp"></div></section>
 <nav><button class="on">🎨 Colors</button><button>✨ Effects</button><button>🔵 Bluetooth</button><button>⚙️ Settings</button></nav>
 <script>
 const $=id=>document.getElementById(id),U='6e40000',T='-b5a3-f393-e0a9-e50e24dcca9e';
 const COL=['#ffffff','#ff0000','#00ff00','#0000ff','#ff5000','#8c00ff','#0064ff','#00ff50','#00ffff','#ff0080','#ff3c0a'];
 const CN='White,Red,Green,Blue,Orange,Purple,Ocean blue,Emerald,Cyan,Pink,Warm amber,Off'.split(',');
-const FX='Random,Random RGB,Colorful,Colorful RGB,Wave,Wave RGB,Rainbow,Snake,Curtains,Line,Line mix,Line parts,Theater,Rainbow chase,Scanner,Comet,Twinkle,Sparkle,Fire,Breathing,Color wipe,Police,Meteor,Confetti,Ocean,Fireworks,Bouncing balls,Plasma,Aurora,Lava,Heartbeat,Twin comets,Glitter,Stacking,Candy stripes,Pride,Juggle,Sinelon,BPM beat,Pacifica,Ripple,Popcorn,Drip,Color waves,Dissolve'.split(',');
-let mono=true,idx=-1,n=300,br=255,auto=false,timer,rx,queue=Promise.resolve();
+const FX='Random,Random RGB,Colorful,Colorful RGB,Wave,Wave RGB,Rainbow,Snake,Curtains,Line,Line mix,Line parts,Theater,Rainbow chase,Scanner,Comet,Twinkle,Sparkle,Fire,Breathing,Color wipe,Police,Meteor,Confetti,Ocean,Fireworks,Bouncing balls,Plasma,Aurora,Lava,Heartbeat,Twin comets,Glitter,Stacking,Candy stripes,Pride,Juggle,Sinelon,BPM beat,Pacifica,Ripple,Popcorn,Drip,Color waves,Dissolve,Hourglass,Heart rings,DNA helix,Traffic light,Loading bar,Equalizer,Pac-Man,Caterpillar,Pendulum wave,Raindrops,Lighthouse,Sunrise,Tide,Zipper,Dominoes,Binary counter,Radar,Storm clouds,Fireflies,Candles,Black hole,Checkers,Cinema marquee,Snowfall,Volcano,Elevator,Race cars,Tornado,Collision waves,Matrix rain'.split(',');
+let mono=true,idx=-1,n=300,br=255,start=1,total=300,auto=false,timer,rx,queue=Promise.resolve();
 
 // preview of each effect (an approximation of the board)
 const h=(a,l=50)=>`hsl(${a%360},100%,${Math.max(0,Math.min(l,100))}%)`,K='#000';
 const rnd=(a,b=0)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5;return x-Math.floor(x)};
 const tri=x=>1-Math.abs((x%2)-1),wv=x=>(Math.sin(x)+1)/2;
 const tail=(i,head,len,c)=>{const d=(head-i+n)%n;return d<len?h(c,50*(1-d/len)):K};
-function effect(e,i,t){const s=t*66,w=s%n,k=Math.floor(t/3),p=i/n;switch(e){
+// shape effects 45-74, same maths as the board
+function shape(e,x,n,t){const A=Math.abs,FL=Math.floor,MN=Math.min,MX=Math.max,POW=Math.pow,SIN=Math.sin,F=v=>v-FL(v),
+W=v=>(SIN(v)+1)/2,R=v=>F(SIN(v*12.9898)*43758.5453),MOD=(v,m)=>F(v/m)*m,p=x/n;let a=0,b=0,c=0,h=0,s=1,v=0;
+switch(e){
+case 45:a=F(t/9); v=(p<.5*(1-a) || p>1-.5*a || (A(p-.5-F(t*2)*(.5-.5*a))<.008 && p>.5))?1:0; h=.11;break;
+case 46:a=A(p-.5); v=POW(F(t*1.2-a*5),4); h=.97;break;
+case 47:a=W(p*30+t*4); b=MOD(x,2); v=b<1?a*a:(1-a)*(1-a); h=b<1?.55:.85;break;
+case 48:a=MOD(t,9); b=FL(p*3); v=((a<4&&b==0)||(a>=4&&a<5&&b==1)||(a>=5&&b==2))?1:0; h=b==0?0:b==1?.12:.33;break;
+case 49:a=FL(F(t/8)*20)/20; v=p<a?1:(p<a+.05?W(t*8):0); h=.55; s=p<a-.01?1:.3;break;
+case 50:a=FL(p*12); b=F(p*12); c=W(t*(3+R(a)*4)+a)*.7+W(t*7+a*2)*.3; v=(b<c && b<.92)?1:0; h=.33-b*.33;break;
+case 51:a=F(t/6); b=a-p; h=.15; v=(b>=0&&b<.03)?1:0; if(b>.08&&b<.11){v=1;h=0;} if(b<0&&MOD(x,8)<1){v=.35;s=0;}break;
+case 52:a=F(t/10); b=MOD(a-p,1); c=.02+.012*W(t*6); v=(b<c*8 && F(b/c)<.6)?1:0; h=.25+FL(b/c)*.02;break;
+case 53:a=FL(p*12); b=.5+.45*SIN(t*(2+a*.15)); v=MX(0,1-A(F(p*12)-b)*9); h=a/12;break;
+case 54:for(let k=0;k<5;k++){a=t*.8+k*.2; b=F(a); c=R(FL(a)+k*17); if(A(A(p-c)-b*.15)<.006) v=MX(v,1-b);} h=.58;break;
+case 55:a=A(p-F(t/4)); a=MN(a,1-a); v=MX(0,1-a*7); v=v*v; h=.13; s=.35;break;
+case 56:a=F(t/30); v=MX(0,MN(1,(a*1.6-p)*3)); h=.02+v*.11; s=1-a*.5;break;
+case 57:a=.15+.7*W(t*.7)+.03*SIN(p*60+t*5); v=p<a?.25+p:0; h=.58; if(A(p-a)<.012){v=1;s=0;}break;
+case 58:a=W(t*.9)*.5; b=MOD(x,6)<3?0:1; v=(p<a||p>1-a)?1:(A(p-.5)<.5-a && b==0?.06:0); h=b==0?.0:.6; if(A(p-a)<.008||A(p-1+a)<.008){v=1;s=0;}break;
+case 59:a=F(t/5); b=FL(t/5); c=FL(p*40)/40; v=1; h=(c<a?b+1:b)*.31;break;
+case 60:a=FL(MOD(x,64)/8); b=FL(t*4); c=MOD(x,8); v=(c<6 && MOD(FL(b/POW(2,a)),2)>=1)?1:.04; h=a*.12;break;
+case 61:a=W(t*1.5); b=A(p-a); v=MX(0,1-b*12); h=.35; for(let k=1;k<4;k++){c=R(k*7); if(A(p-c)<.008){h=0; v=MX(.1,1-b*2);}}break;
+case 62:a=W(p*14+t*.6)*W(p*31-t*.9); b=FL(t*.7); c=A(p-R(b)); v=.08+a*.25+MX(0,.12-c)*7*SIN(F(t*.7)*3.14159); h=.62; s=.7-MX(0,.1-c)*6;break;
+case 63:for(let k=0;k<12;k++){a=R(k)+SIN(t*.3+k*2)*.08; b=W(t*(1+R(k+40))+k); if(A(p-a)<.008) v=MX(v,b*b);} h=.21;break;
+case 64:a=FL(x/10); b=A(MOD(x,10)-4.5); c=.7+.3*SIN(t*11+R(a)*40)*SIN(t*7+a); v=MX(0,c-b*.2); h=.07;break;
+case 65:a=A(p-.5)*2; b=F(a*4+t*t*0+t*1.5/(a+.35)*.4); v=b<.15?a:0; h=.75-a*.2;break;
+case 66:a=W(t*2); b=MOD(FL(x/10),2); v=b<1?a:1-a; h=b<1?.5:.92;break;
+case 67:a=p<.5?1:-1; v=MOD(x+a*FL(t*8),5)<2?1:0; h=.12; s=.6;break;
+case 68:for(let k=0;k<14;k++){a=F(R(k)-t*(.03+R(k+9)*.05)); if(A(p-a)<.004) v=1;} h=.62; s=v>0?0:1; v=MX(v,.07);break;
+case 69:a=A(p-.5)*2; b=F(t*.6); c=R(FL(x/4)+FL(t*.6)); v=(a<b && c>a*.8)?1-b*.6:0; h=.01+(1-a)*.1;break;
+case 70:b=FL(t/3); c=MN(1,F(t/3)*1.6); a=R(b-1)+(R(b)-R(b-1))*c*c*(3-2*c); v=A(p-a*.92-.04)<.035?1:(MOD(x,30)<1?.3:0); h=.5;break;
+case 71:for(let k=0;k<4;k++){a=F(t*(.11+k*.037)+SIN(t+k)*.02); b=MOD(a-p,1); if(b<.04){h=k*.27; v=1-b*22;}}break;
+case 72:v=POW(W(p*p*120-t*9),3); h=.5+p*.2; s=1-p*.7;break;
+case 73:a=W(p*40-t*6); b=W((1-p)*40-t*6.7); v=POW((a+b)/2,3); h=.7+(a-b)*.25;break;
+case 74:for(let k=0;k<7;k++){a=F(t*(.15+R(k)*.25)+R(k+20)); b=a-p; if(b>=0&&b<.1){v=MX(v,1-b*10); s=b<.006?0:1;}} h=.33;break;
+}
+s=MX(0,MN(1,s));v=MX(0,MN(1,v));const l=v*(1-s/2),m=MN(l,1-l);return `hsl(${F(h)*360},${m?(v-l)/m*100:0}%,${l*100}%)`}
+function effect(e,i,t){if(e>=45)return shape(e,i,n,t);const s=t*66,w=s%n,k=Math.floor(t/3),p=i/n;switch(e){
 case 0:case 1:return h(rnd(i,Math.floor((s-i)/n))*360);
 case 2:case 3:return h(rnd(k)*360);
 case 4:case 5:{const c=Math.floor(s/n);return h(rnd(i<w?c:c-1)*360)}
@@ -107,16 +145,16 @@ case 44:{const q=t/3,c=Math.floor(q);return h((rnd(i)<q%1?c+1:c)*70)}
 }return K}
 
 const cv=$('cv'),g=cv.getContext('2d');
-function draw(ms){const per=n>300?50:30,d=600/per,H=Math.ceil(n/per)*d;
+function draw(ms){const per=total>300?50:30,d=600/per,H=Math.ceil(total/per)*d;
  if(cv.height!=H)cv.height=H;g.clearRect(0,0,600,H);g.globalAlpha=.25+.75*br/255;
- for(let i=0;i<n;i++){const r=Math.floor(i/per),x=r%2?per-1-i%per:i%per;
-  g.fillStyle=mono?(idx<0?'#222':COL[idx]):idx<0?'#222':idx==45?$('pick').value:effect(idx,i,ms/1000);
+ for(let k=0;k<total;k++){const i=k-start+1,r=Math.floor(k/per),x=r%2?per-1-k%per:k%per;
+  g.fillStyle=i<0||i>=n?'#16161f':mono?(idx<0?'#222':COL[idx]):idx<0?'#222':idx==75?$('pick').value:effect(idx,i,ms/1000);
   g.beginPath();g.arc(x*d+d/2,r*d+d/2,d*.36,0,7);g.fill()}
  requestAnimationFrame(draw)}
 
 function send(c){if(rx)queue=queue.then(()=>rx.writeValue(new TextEncoder().encode(c))).then(()=>new Promise(r=>setTimeout(r,60))).catch(()=>$('msg').textContent='Could not send. Connect again.')}
-function show(){$('auto').className=auto?'on':'';$('nv').textContent=$('n').value=n;$('bv').textContent=$('b').value=br;
- document.body.style.setProperty('--glow',mono?COL[idx]||'#7c5cff':'#ff4fd8');$('now').textContent=mono?CN[idx<0?11:idx]:idx==45?'Custom':FX[idx]||'Off';
+function show(){$('auto').className=auto?'on':'';$('nv').textContent=start+' - '+(start+n-1);$('cnt').textContent=n;$('from').max=$('to').max=total;$('from').value=start;$('to').value=start+n-1;$('bv').textContent=$('b').value=br;
+ document.body.style.setProperty('--glow',mono?COL[idx]||'#7c5cff':'#ff4fd8');$('now').textContent=mono?CN[idx<0?11:idx]:idx==75?'Custom':FX[idx]||'Off';
  [...$('cols').children].forEach((e,i)=>e.className=mono&&(i==idx||(i==11&&idx<0))?'on':'');
  [...$('fx').children].forEach((e,i)=>e.className=!mono&&i==idx?'on':'');
  const a=(n*.06*br/255).toFixed(1);$('amp').textContent=`Up to about ${a} A at full white`+(a>18?'. Too much for a 20 A supply: lower the brightness.':'.')}
@@ -126,13 +164,13 @@ FX.forEach((f,i)=>add('fx',f,()=>{stop();mono=false;idx=i;send('E'+i)}));
 // custom color: color wheel or typed R, G, B
 const boxes=[...document.querySelectorAll('.rgb input')],wheel=$('wheel');
 function paint(rgb){$('pick').value='#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join('')}
-function custom(rgb){stop();mono=false;idx=45;paint(rgb);send('R'+rgb);show()}
+function custom(rgb){stop();mono=false;idx=75;paint(rgb);send('R'+rgb);show()}
 function fromWheel(e){const r=wheel.getBoundingClientRect(),R=r.width/2;let x=e.clientX-r.left-R,y=e.clientY-r.top-R;
  const d=Math.hypot(x,y),sat=Math.min(1,d/R);if(d>R){x*=R/d;y*=R/d}
  const hue=(Math.atan2(x,-y)*180/Math.PI+360)%360;
  const rgb=[5,3,1].map(k=>{const a=(k+hue/60)%6;return Math.round(255*(1-sat*Math.max(0,Math.min(a,4-a,1))))});
  $('dot').style.left=R+x+'px';$('dot').style.top=R+y+'px';rgb.forEach((v,i)=>boxes[i].value=v);
- stop();mono=false;idx=45;paint(rgb);show();return rgb}
+ stop();mono=false;idx=75;paint(rgb);show();return rgb}
 wheel.onpointerdown=e=>{wheel.setPointerCapture(e.pointerId);fromWheel(e)};
 wheel.onpointermove=e=>{if(wheel.hasPointerCapture(e.pointerId))fromWheel(e)};
 wheel.onpointerup=e=>custom(fromWheel(e));
@@ -141,25 +179,30 @@ const typed=()=>boxes.map(b=>Math.max(0,Math.min(255,Math.round(+b.value||0))));
 function place([r,g,b]){const max=Math.max(r,g,b),d=max-Math.min(r,g,b),sat=max?d/max:0;
  const hue=!d?0:60*(max==r?((g-b)/d+6)%6:max==g?(b-r)/d+2:(r-g)/d+4),a=hue*Math.PI/180;
  $('dot').style.left=50+50*sat*Math.sin(a)+'%';$('dot').style.top=50-50*sat*Math.cos(a)+'%'}
-boxes.forEach(box=>{box.oninput=()=>{const rgb=typed();place(rgb);stop();mono=false;idx=45;paint(rgb);show()};
+boxes.forEach(box=>{box.oninput=()=>{const rgb=typed();place(rgb);stop();mono=false;idx=75;paint(rgb);show()};
  box.onchange=()=>$('go').click()});
 $('go').onclick=()=>{const rgb=typed();rgb.forEach((v,i)=>boxes[i].value=v);place(rgb);custom(rgb)};
 place(typed());
-$('n').oninput=e=>{n=+e.target.value;show()};$('n').onchange=()=>send('N'+n);
+// lit range: any start and any end, at least 10 LEDs
+function range(moved){let f=+$('from').value,t=+$('to').value;
+ if(moved=='from'){f=Math.min(f,total-9);t=Math.max(t,f+9)}else{t=Math.max(t,10);f=Math.min(f,t-9)}
+ start=f;n=t-f+1;show()}
+for(const id of ['from','to']){$(id).oninput=()=>range(id);$(id).onchange=()=>send('W'+start+','+(start+n-1))}
 $('b').oninput=e=>{br=+e.target.value;show()};$('b').onchange=()=>send('B'+br);
 $('con').onclick=async()=>{if(!navigator.bluetooth){$('msg').textContent='This browser has no Bluetooth. Use Chrome on Android or Bluefy on iPhone.';return}
  try{const dev=await navigator.bluetooth.requestDevice({filters:[{services:[U+'1'+T]}]});
   const sv=await(await dev.gatt.connect()).getPrimaryService(U+'1'+T);
   const tx=await sv.getCharacteristic(U+'3'+T);await tx.startNotifications();
   tx.addEventListener('characteristicvaluechanged',ev=>{const [s,m,i,c,b,max,au]=new TextDecoder().decode(ev.target.value).split(',');
-   if(i=='45'&&idx!=45)paint([255,255,255]);mono=m=='1';idx=+i;n=+c;br=+b;auto=au=='1';$('n').max=max;show()});
+   if(s=='W'){start=+m;show();return}
+   if(i=='75'&&idx!=75)paint([255,255,255]);mono=m=='1';idx=+i;n=+c;br=+b;auto=au=='1';total=+max;show()});
   rx=await sv.getCharacteristic(U+'2'+T);$('msg').textContent='Connected to '+dev.name;$('con').textContent='Connected';send('G');stop();show();
   dev.addEventListener('gattserverdisconnected',()=>{rx=null;stop();show();$('con').textContent='Connect';$('msg').textContent='Disconnected. Tap Connect.'})
  }catch(e){$('msg').textContent='Not connected: '+e.message}};
 [...$('fx').children].forEach((e,i)=>e.style.setProperty('--h',i*47));
 // shuffle: the board runs it when connected, the app runs it for the preview
 function stop(){auto=false;clearInterval(timer)}
-function shuffle(){mono=false;idx=(idx+1+Math.floor(Math.random()*44))%45;show()}
+function shuffle(){mono=false;idx=(idx+1+Math.floor(Math.random()*74))%75;show()}
 $('auto').onclick=()=>{const on=!auto;stop();auto=on;if(rx)send('A'+(on?$('sec').value:0));else if(on){shuffle();timer=setInterval(shuffle,$('sec').value*1000)}show()};
 $('sec').oninput=e=>$('sv').textContent=e.target.value;
 $('sec').onchange=()=>{if(auto){$('auto').click();$('auto').click()}};
