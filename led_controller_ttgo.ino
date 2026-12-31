@@ -21,11 +21,27 @@ constexpr unsigned long REPEAT_MS = 700;  // time between -10 steps while both a
 
 
 constexpr uint8_t NUM_COLORS = 11;
-constexpr uint8_t NUM_EFFECTS = 46;
-constexpr int BT_EFFECT = 45;             // Bluetooth has its own mode
+constexpr uint8_t NUM_EFFECTS = 76;
+constexpr int BT_EFFECT = 75;             // Bluetooth has its own mode
 const char* const BT_NAME = "LED_Strip";
 
-Adafruit_NeoPixel pixels(TNUM_PIXELS, LED_PIN, NEO_GRB + NEO_KHZ800);
+int ledStart = 0;   // first LED of the lit range (0 = the first one)
+
+// Effects draw from 0; show() moves the drawing to the chosen start
+class RangeStrip : public Adafruit_NeoPixel {
+ public:
+  using Adafruit_NeoPixel::Adafruit_NeoPixel;
+  void show() {
+    uint8_t* px = getPixels();
+    if (ledStart == 0 || !px) { Adafruit_NeoPixel::show(); return; }
+    memmove(px + ledStart * 3, px, NUM_PIXELS * 3);
+    memset(px, 0, ledStart * 3);
+    Adafruit_NeoPixel::show();
+    memmove(px, px + ledStart * 3, NUM_PIXELS * 3);
+    memset(px + NUM_PIXELS * 3, 0, (TNUM_PIXELS - NUM_PIXELS) * 3);
+  }
+};
+RangeStrip pixels(TNUM_PIXELS, LED_PIN, NEO_GRB + NEO_KHZ800);
 TFT_eSPI tft = TFT_eSPI();   // built-in 240x135 screen
 #define SERVICE_UUID "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
 #define RX_UUID      "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"   // app -> board
@@ -110,6 +126,36 @@ const char* const EFFECT_NAMES[NUM_EFFECTS] = {
   "Twin comets", "Glitter", "Stacking", "Candy stripes",
   "Pride", "Juggle", "Sinelon", "BPM beat", "Pacifica", "Ripple", "Popcorn",
   "Drip", "Color waves", "Dissolve",
+  "Hourglass",
+  "Heart rings",
+  "DNA helix",
+  "Traffic light",
+  "Loading bar",
+  "Equalizer",
+  "Pac-Man",
+  "Caterpillar",
+  "Pendulum wave",
+  "Raindrops",
+  "Lighthouse",
+  "Sunrise",
+  "Tide",
+  "Zipper",
+  "Dominoes",
+  "Binary counter",
+  "Radar",
+  "Storm clouds",
+  "Fireflies",
+  "Candles",
+  "Black hole",
+  "Checkers",
+  "Cinema marquee",
+  "Snowfall",
+  "Volcano",
+  "Elevator",
+  "Race cars",
+  "Tornado",
+  "Collision waves",
+  "Matrix rain",
   "Bluetooth"
 };
 
@@ -117,6 +163,12 @@ const char* const EFFECT_NAMES[NUM_EFFECTS] = {
 bool lastShownMode = true;
 int lastShownIndex = -2;
 int lastShownCount = -1;
+
+// short names used by the shape effects
+#define FR(v_) ((v_) - floorf(v_))
+#define W(v_) ((sinf(v_) + 1) / 2)
+#define R(v_) FR(sinf((v_) * 12.9898f) * 43758.5453f)
+#define MOD(v_, m_) (FR((v_) / (float)(m_)) * (m_))
 
 void setup() {
   Serial.begin(9600);
@@ -196,7 +248,10 @@ void loop() {
       lastAuto = millis() - autoMs;
       changed = false;
     } else if (type == 'N') {
-      NUM_PIXELS = constrain(value, 10, (int)TNUM_PIXELS);
+      NUM_PIXELS = constrain(value, 10, TNUM_PIXELS - ledStart);
+    } else if (type == 'W' && sscanf(cmdBuf + 1, "%d,%d", &r, &g) == 2) {   // W from,to
+      ledStart = constrain(r - 1, 0, TNUM_PIXELS - 10);
+      NUM_PIXELS = constrain(g - ledStart, 10, TNUM_PIXELS - ledStart);
     } else if (type == 'B') {
       brightness = constrain(value, 5, 255);
       pixels.setBrightness(brightness);
@@ -251,7 +306,7 @@ void loop() {
   lastTypeDown = typeDown;
 
   if (stepDown) {
-    if (NUM_PIXELS <= 10) NUM_PIXELS = TNUM_PIXELS;
+    if (NUM_PIXELS <= 10) NUM_PIXELS = TNUM_PIXELS - ledStart;
     else NUM_PIXELS -= 10;
     pixelStep = 0;
     waveStep = 0;
@@ -315,7 +370,7 @@ void loop() {
   } else {
 
     if (typeClicked && effectIndex != BT_EFFECT) {
-      effectIndex = (effectIndex + 1) % BT_EFFECT;   // effects 0 to 44
+      effectIndex = (effectIndex + 1) % BT_EFFECT;   // effects 0 to 74
       Serial.print(F("EFFECT_"));
       Serial.println(effectIndex);
       pixelStep = 0;
@@ -1093,6 +1148,55 @@ void loop() {
         break;
       }
 
+      case 45 ... 74: { // Shape effects: each sets hue h, saturation s, brightness v
+        if (millis() - lastPixelTime >= 25) {
+          lastPixelTime = millis();
+          float t = (millis() % 3600000UL) / 1000.0f;
+          float n = NUM_PIXELS;
+          for (int i = 0; i < NUM_PIXELS; i++) {
+            float x = i, p = i / n;
+            float a = 0, b = 0, c = 0, h = 0, s = 1, v = 0;
+            switch (effectIndex) {
+            case 45: { a=FR(t/9); v=(p<.5f*(1-a) || p>1-.5f*a || (fabsf(p-.5f-FR(t*2)*(.5f-.5f*a))<.008f && p>.5f))?1:0; h=.11f; break; }   // Hourglass
+            case 46: { a=fabsf(p-.5f); v=powf(FR(t*1.2f-a*5),4); h=.97f; break; }   // Heart rings
+            case 47: { a=W(p*30+t*4); b=MOD(x,2); v=b<1?a*a:(1-a)*(1-a); h=b<1?.55f:.85f; break; }   // DNA helix
+            case 48: { a=MOD(t,9); b=floorf(p*3); v=((a<4&&b==0)||(a>=4&&a<5&&b==1)||(a>=5&&b==2))?1:0; h=b==0?0:b==1?.12f:.33f; break; }   // Traffic light
+            case 49: { a=floorf(FR(t/8)*20)/20; v=p<a?1:(p<a+.05f?W(t*8):0); h=.55f; s=p<a-.01f?1:.3f; break; }   // Loading bar
+            case 50: { a=floorf(p*12); b=FR(p*12); c=W(t*(3+R(a)*4)+a)*.7f+W(t*7+a*2)*.3f; v=(b<c && b<.92f)?1:0; h=.33f-b*.33f; break; }   // Equalizer
+            case 51: { a=FR(t/6); b=a-p; h=.15f; v=(b>=0&&b<.03f)?1:0; if(b>.08f&&b<.11f){v=1;h=0;} if(b<0&&MOD(x,8)<1){v=.35f;s=0;} break; }   // Pac-Man
+            case 52: { a=FR(t/10); b=MOD(a-p,1); c=.02f+.012f*W(t*6); v=(b<c*8 && FR(b/c)<.6f)?1:0; h=.25f+floorf(b/c)*.02f; break; }   // Caterpillar
+            case 53: { a=floorf(p*12); b=.5f+.45f*sinf(t*(2+a*.15f)); v=fmaxf(0,1-fabsf(FR(p*12)-b)*9); h=a/12; break; }   // Pendulum wave
+            case 54: { for(int k=0;k<5;k++){a=t*.8f+k*.2f; b=FR(a); c=R(floorf(a)+k*17); if(fabsf(fabsf(p-c)-b*.15f)<.006f) v=fmaxf(v,1-b);} h=.58f; break; }   // Raindrops
+            case 55: { a=fabsf(p-FR(t/4)); a=fminf(a,1-a); v=fmaxf(0,1-a*7); v=v*v; h=.13f; s=.35f; break; }   // Lighthouse
+            case 56: { a=FR(t/30); v=fmaxf(0,fminf(1,(a*1.6f-p)*3)); h=.02f+v*.11f; s=1-a*.5f; break; }   // Sunrise
+            case 57: { a=.15f+.7f*W(t*.7f)+.03f*sinf(p*60+t*5); v=p<a?.25f+p:0; h=.58f; if(fabsf(p-a)<.012f){v=1;s=0;} break; }   // Tide
+            case 58: { a=W(t*.9f)*.5f; b=MOD(x,6)<3?0:1; v=(p<a||p>1-a)?1:(fabsf(p-.5f)<.5f-a && b==0?.06f:0); h=b==0?.0f:.6f; if(fabsf(p-a)<.008f||fabsf(p-1+a)<.008f){v=1;s=0;} break; }   // Zipper
+            case 59: { a=FR(t/5); b=floorf(t/5); c=floorf(p*40)/40; v=1; h=(c<a?b+1:b)*.31f; break; }   // Dominoes
+            case 60: { a=floorf(MOD(x,64)/8); b=floorf(t*4); c=MOD(x,8); v=(c<6 && MOD(floorf(b/powf(2,a)),2)>=1)?1:.04f; h=a*.12f; break; }   // Binary counter
+            case 61: { a=W(t*1.5f); b=fabsf(p-a); v=fmaxf(0,1-b*12); h=.35f; for(int k=1;k<4;k++){c=R(k*7); if(fabsf(p-c)<.008f){h=0; v=fmaxf(.1f,1-b*2);}} break; }   // Radar
+            case 62: { a=W(p*14+t*.6f)*W(p*31-t*.9f); b=floorf(t*.7f); c=fabsf(p-R(b)); v=.08f+a*.25f+fmaxf(0,.12f-c)*7*sinf(FR(t*.7f)*3.14159f); h=.62f; s=.7f-fmaxf(0,.1f-c)*6; break; }   // Storm clouds
+            case 63: { for(int k=0;k<12;k++){a=R(k)+sinf(t*.3f+k*2)*.08f; b=W(t*(1+R(k+40))+k); if(fabsf(p-a)<.008f) v=fmaxf(v,b*b);} h=.21f; break; }   // Fireflies
+            case 64: { a=floorf(x/10); b=fabsf(MOD(x,10)-4.5f); c=.7f+.3f*sinf(t*11+R(a)*40)*sinf(t*7+a); v=fmaxf(0,c-b*.2f); h=.07f; break; }   // Candles
+            case 65: { a=fabsf(p-.5f)*2; b=FR(a*4+t*t*0+t*1.5f/(a+.35f)*.4f); v=b<.15f?a:0; h=.75f-a*.2f; break; }   // Black hole
+            case 66: { a=W(t*2); b=MOD(floorf(x/10),2); v=b<1?a:1-a; h=b<1?.5f:.92f; break; }   // Checkers
+            case 67: { a=p<.5f?1:-1; v=MOD(x+a*floorf(t*8),5)<2?1:0; h=.12f; s=.6f; break; }   // Cinema marquee
+            case 68: { for(int k=0;k<14;k++){a=FR(R(k)-t*(.03f+R(k+9)*.05f)); if(fabsf(p-a)<.004f) v=1;} h=.62f; s=v>0?0:1; v=fmaxf(v,.07f); break; }   // Snowfall
+            case 69: { a=fabsf(p-.5f)*2; b=FR(t*.6f); c=R(floorf(x/4)+floorf(t*.6f)); v=(a<b && c>a*.8f)?1-b*.6f:0; h=.01f+(1-a)*.1f; break; }   // Volcano
+            case 70: { b=floorf(t/3); c=fminf(1,FR(t/3)*1.6f); a=R(b-1)+(R(b)-R(b-1))*c*c*(3-2*c); v=fabsf(p-a*.92f-.04f)<.035f?1:(MOD(x,30)<1?.3f:0); h=.5f; break; }   // Elevator
+            case 71: { for(int k=0;k<4;k++){a=FR(t*(.11f+k*.037f)+sinf(t+k)*.02f); b=MOD(a-p,1); if(b<.04f){h=k*.27f; v=1-b*22;}} break; }   // Race cars
+            case 72: { v=powf(W(p*p*120-t*9),3); h=.5f+p*.2f; s=1-p*.7f; break; }   // Tornado
+            case 73: { a=W(p*40-t*6); b=W((1-p)*40-t*6.7f); v=powf((a+b)/2,3); h=.7f+(a-b)*.25f; break; }   // Collision waves
+            case 74: { for(int k=0;k<7;k++){a=FR(t*(.15f+R(k)*.25f)+R(k+20)); b=a-p; if(b>=0&&b<.1f){v=fmaxf(v,1-b*10); s=b<.006f?0:1;}} h=.33f; break; }   // Matrix rain
+            }
+            s = constrain(s, 0, 1);
+            v = constrain(v, 0, 1);
+            pixels.setPixelColor(i, pixels.ColorHSV((uint16_t)(FR(h) * 65535), s * 255, v * v * 255));
+          }
+          pixels.show();
+        }
+        break;
+      }
+
       case BT_EFFECT: { // Bluetooth RGB wipe (starts at white 255, 255, 255)
         if (millis() - lastPixelTime >= 15) {
           lastPixelTime = millis();
@@ -1120,6 +1224,10 @@ void loop() {
     snprintf(state, sizeof(state), "S,%d,%d,%d,%d,%d,%d", isOneColourMode, shownIndex, NUM_PIXELS, brightness, TNUM_PIXELS, autoMode);
     txChar->setValue((uint8_t*)state, strlen(state));
     txChar->notify();
+    delay(10);
+    snprintf(state, sizeof(state), "W,%d", ledStart + 1);   // where the range starts
+    txChar->setValue((uint8_t*)state, strlen(state));
+    txChar->notify();
 
     bool btScreen = !isOneColourMode && effectIndex == BT_EFFECT;
     uint16_t barColor = btScreen ? TFT_BLUE : isOneColourMode ? TFT_NAVY : TFT_PURPLE;
@@ -1144,8 +1252,8 @@ void loop() {
       tft.drawString(EFFECT_NAMES[effectIndex], 120, 66, 4);
     }
 
-    tft.drawString("LEDs: " + String(NUM_PIXELS) + " / " + String(TNUM_PIXELS), 120, 103, 4);
+    tft.drawString("LEDs " + String(ledStart + 1) + " - " + String(ledStart + NUM_PIXELS), 120, 103, 4);
     tft.drawRect(10, 120, 220, 10, TFT_DARKGREY);
-    tft.fillRect(12, 122, (long)216 * NUM_PIXELS / TNUM_PIXELS, 6, TFT_GREEN);
+    tft.fillRect(12 + (long)216 * ledStart / TNUM_PIXELS, 122, (long)216 * NUM_PIXELS / TNUM_PIXELS, 6, TFT_GREEN);
   }
 }
