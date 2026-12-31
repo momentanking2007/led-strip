@@ -1,0 +1,170 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LED Strip</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f1020"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap');
+:root{color-scheme:dark;--bg:#0f1020;--card:#1b1d36;--fg:#f3f3ff;--mut:#a4a7c9;--acc:#a996ff;--line:#ffffff14}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#f1f0fa;--card:#fff;--fg:#1b1c33;--mut:#62658a;--acc:#5b3fe0;--line:#0000000f}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;max-width:480px;background:var(--bg);color:var(--fg);font:16px/1.4 Outfit,system-ui,sans-serif;padding:0 16px calc(100px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:2;background:var(--bg);padding:14px 0 10px}
+.row{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#now{font-size:22px;font-weight:800;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row span{display:flex;gap:8px;flex:none}
+#auto{padding:10px 14px;border-radius:99px;font-weight:600}
+#auto.on{background:linear-gradient(90deg,#ff5fa2,#ffb13d);color:#1b1c33}
+button{font:inherit;color:inherit;border:0;background:var(--card);border-radius:18px;transition:transform .1s}
+button:active{transform:scale(.94)}
+#con{background:var(--acc);color:var(--bg);font-weight:600;padding:10px 20px;border-radius:99px}
+.stage{background:#05050a;border-radius:24px;padding:14px;box-shadow:0 10px 30px #0006,0 0 40px -12px var(--glow,#7c5cff)}
+canvas{width:100%;display:block;max-height:30vh;object-fit:contain}
+#msg{color:var(--mut);font-size:13px;margin-top:8px;text-align:center}
+section{display:none}section.open{display:block}
+h2{font-size:17px;margin:14px 0 12px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.grid button{min-height:84px;padding:8px;border:2px solid var(--line);font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.grid button::before{content:'';width:100%;height:10px;border-radius:9px;background:linear-gradient(90deg,hsl(var(--h),95%,62%),hsl(calc(var(--h) + 90),95%,62%))}
+.grid button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 22%,var(--card))}
+.sw{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.sw button{aspect-ratio:1;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line),0 6px 16px -6px currentColor}
+.sw button.on{outline:3px solid var(--fg);outline-offset:3px}
+.card{display:block;background:var(--card);border-radius:22px;padding:18px;margin-top:14px}
+input[type=range]{width:100%;height:34px;accent-color:var(--acc)}
+input[type=color]{width:100%;height:56px;border:0;background:none;margin-top:10px}
+#amp{color:var(--mut);font-size:14px;margin-top:12px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;max-width:480px;margin:auto;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-radius:24px 24px 0 0}
+nav button{flex:1;padding:10px;background:none;color:var(--mut);font-weight:600}
+nav button.on{background:var(--acc);color:var(--bg)}
+#wheel{position:relative;width:min(78%,300px);aspect-ratio:1;margin:auto;border-radius:50%;touch-action:none;background:radial-gradient(closest-side,#fff,#fff0),conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+#dot{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #0009;left:50%;top:50%;pointer-events:none}
+.rgb{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.rgb input{width:100%;font:inherit;text-align:center;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+#go{grid-column:1/-1;background:var(--acc);color:var(--bg);font-weight:600;padding:12px}
+nav button{font-size:13px;padding:10px 2px}
+</style></head><body>
+<header><div class="row"><div id="now">Off</div><span><button id="auto">🔀 Shuffle</button> <button id="con">Connect</button></span></div><div class="stage"><canvas id="cv" width="600"></canvas></div><div id="msg" role="status">Preview only until you connect.</div></header>
+<section class="open"><h2>Colors</h2><div class="sw" id="cols"></div></section>
+<section><h2>Effects</h2><div class="grid" id="fx"></div></section>
+<section><h2>Bluetooth color</h2><div id="wheel" aria-label="Color wheel"><i id="dot"></i></div>
+<div class="rgb card"><label>R<input type="number" inputmode="numeric" min="0" max="255" value="255"></label><label>G<input type="number" inputmode="numeric" min="0" max="255" value="120"></label><label>B<input type="number" inputmode="numeric" min="0" max="255" value="0"></label><button id="go">Set color</button></div>
+<input type="hidden" id="pick" value="#ff7800"></section>
+<section><label class="card">LEDs: <b id="nv">300</b><input type="range" id="n" min="10" max="300" step="10" value="300"></label>
+<label class="card">Brightness: <b id="bv">255</b><input type="range" id="b" min="5" max="255" value="255"></label><label class="card">Shuffle every <b id="sv">10</b> s<input type="range" id="sec" min="3" max="60" value="10"></label><div id="amp"></div></section>
+<nav><button class="on">🎨 Colors</button><button>✨ Effects</button><button>🔵 Bluetooth</button><button>⚙️ Settings</button></nav>
+<script>
+const $=id=>document.getElementById(id),U='6e40000',T='-b5a3-f393-e0a9-e50e24dcca9e';
+const COL=['#ffffff','#ff0000','#00ff00','#0000ff','#ff5000','#8c00ff','#0064ff','#00ff50','#00ffff','#ff0080','#ff3c0a'];
+const CN='White,Red,Green,Blue,Orange,Purple,Ocean blue,Emerald,Cyan,Pink,Warm amber,Off'.split(',');
+const FX='Random,Random RGB,Colorful,Colorful RGB,Wave,Wave RGB,Rainbow,Snake,Curtains,Line,Line mix,Line parts,Theater,Rainbow chase,Scanner,Comet,Twinkle,Sparkle,Fire,Breathing,Color wipe,Police,Meteor,Confetti,Ocean,Fireworks,Bouncing balls,Plasma,Aurora,Lava,Heartbeat,Twin comets,Glitter,Stacking,Candy stripes,Pride,Juggle,Sinelon,BPM beat,Pacifica,Ripple,Popcorn,Drip,Color waves,Dissolve'.split(',');
+let mono=true,idx=-1,n=300,br=255,auto=false,timer,rx,queue=Promise.resolve();
+
+// preview of each effect (an approximation of the board)
+const h=(a,l=50)=>`hsl(${a%360},100%,${Math.max(0,Math.min(l,100))}%)`,K='#000';
+const rnd=(a,b=0)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5;return x-Math.floor(x)};
+const tri=x=>1-Math.abs((x%2)-1),wv=x=>(Math.sin(x)+1)/2;
+const tail=(i,head,len,c)=>{const d=(head-i+n)%n;return d<len?h(c,50*(1-d/len)):K};
+function effect(e,i,t){const s=t*66,w=s%n,k=Math.floor(t/3),p=i/n;switch(e){
+case 0:case 1:return h(rnd(i,Math.floor((s-i)/n))*360);
+case 2:case 3:return h(rnd(k)*360);
+case 4:case 5:{const c=Math.floor(s/n);return h(rnd(i<w?c:c-1)*360)}
+case 6:return h(p*360+t*70);
+case 7:return tail(i,w,n/10,Math.floor(s/n)*97);
+case 8:return Math.min(i,n-i)<tri(t/3)*n/2?h(k*47):K;
+case 9:return p<tri(t/4)?h(Math.floor(t/8)*83):K;
+case 10:return h((p<tri(t/4)?1:3)*80);
+case 11:return i<w?h(rnd(Math.floor(i/10))*360):K;
+case 12:case 13:return (i-Math.floor(t*12))%3?K:h(e==12?t*20:p*360+t*40);
+case 14:return Math.abs(i-tri(t/3)*n)<5?h(0):K;
+case 15:return tail(i,w,30,Math.floor(s/n)*97);
+case 16:case 23:{const a=t*2+rnd(i)*9;return rnd(i,Math.floor(a))<.25?h(rnd(i,7)*360,50*(1-a%1)):K}
+case 17:return rnd(i,Math.floor(t*25))<.03?'#fff':'#002';
+case 18:{const v=1-p*2+rnd(i,Math.floor(t*20))*.6-.3;return v>0?h(v*55,v*60):K}
+case 19:return h(Math.floor(t/5)*97,50*tri(t/2.5));
+case 20:return h((Math.floor(s/n)+(i<w?1:0))*60);
+case 21:return (i<n/2)^(Math.floor(t*2.5)%2)?h(0):h(240);
+case 22:return tail(i,(t*66)%n,n/6*rnd(i,Math.floor(t*9))+8,35);
+case 24:return h(180+wv(i/12+t*3)*60,15+wv(i/7-t*4)*35);
+case 25:{const c=Math.floor(t*3),m=rnd(c)*n;return Math.abs(i-m)<9?h(rnd(c,1)*360,55*(1-(t*3)%1)):K}
+case 26:for(let j=0;j<3;j++)if(Math.abs(i-Math.abs(Math.sin(t*1000/(500+j*130)))*n)<3)return h(j*120);return K;
+case 27:return h((wv(i/8+t*3)+wv(i/13-t*5))*360);
+case 28:return h(115+wv(i/20-t)*140,wv(i/13+t*2)**2*55);
+case 29:return h(wv(i/10+t)*wv(i/5-t)*45,30);
+case 30:{const m=(t*1000)%1200;return h(0,50*Math.max(0,1-Math.abs(m-100)/100,1-Math.abs(m-350)/100))}
+case 31:{const a=tail(i,w,25,240);return a!=K?a:tail(n-1-i,w,25,150)}
+case 32:return rnd(i,Math.floor(t*30))<.02?'#fff':h(p*360+t*70);
+case 33:{const q=t*2,done=(Math.floor(q)*10)%n,pos=(q%1)*(n-done);return i>=n-done||(i>=pos&&i<pos+10)?h(Math.floor(q)*50):K}
+case 34:return Math.floor((i+t*16)/6)%2?'#f00':'#fff';
+case 35:return h(i/2+t*80,20+wv(i/4-t*4)*40);
+case 36:for(let d=0;d<8;d++)if(Math.abs(i-wv(t*(d+2)/3)*n)<3)return h(d*45);return K;
+case 37:return Math.abs(i-wv(t)*n)<8?h(t*40):K;
+case 38:return h(Math.floor(i/8)*44+t*40,(i%16<8?1:.3)*(15+wv(t*4)*40));
+case 39:return h(185+wv(i/15-t)*45,10+wv(i/9+t)*35);
+case 40:{const q=(t*1.5)%1,c=rnd(Math.floor(t*1.5))*n;return Math.abs(Math.abs(i-c)-q*40)<2?h(c,50*(1-q)):K}
+case 41:{const a=t*5+rnd(i)*20;return rnd(i,Math.floor(a))<.06?h(rnd(i,3)*360,70*(1-a%1)):K}
+case 42:{const p=((t*.7)%1)**2*n;return i<=p&&p-i<12?h(215,55*(1-(p-i)/12)):K}
+case 43:return h(t*20+wv(i/20+t)*180,25+wv(i/6-t*3)*30);
+case 44:{const q=t/3,c=Math.floor(q);return h((rnd(i)<q%1?c+1:c)*70)}
+}return K}
+
+const cv=$('cv'),g=cv.getContext('2d');
+function draw(ms){const per=n>300?50:30,d=600/per,H=Math.ceil(n/per)*d;
+ if(cv.height!=H)cv.height=H;g.clearRect(0,0,600,H);g.globalAlpha=.25+.75*br/255;
+ for(let i=0;i<n;i++){const r=Math.floor(i/per),x=r%2?per-1-i%per:i%per;
+  g.fillStyle=mono?(idx<0?'#222':COL[idx]):idx<0?'#222':idx==45?$('pick').value:effect(idx,i,ms/1000);
+  g.beginPath();g.arc(x*d+d/2,r*d+d/2,d*.36,0,7);g.fill()}
+ requestAnimationFrame(draw)}
+
+function send(c){if(rx)queue=queue.then(()=>rx.writeValue(new TextEncoder().encode(c))).then(()=>new Promise(r=>setTimeout(r,60))).catch(()=>$('msg').textContent='Could not send. Connect again.')}
+function show(){$('auto').className=auto?'on':'';$('nv').textContent=$('n').value=n;$('bv').textContent=$('b').value=br;
+ document.body.style.setProperty('--glow',mono?COL[idx]||'#7c5cff':'#ff4fd8');$('now').textContent=mono?CN[idx<0?11:idx]:idx==45?'Custom':FX[idx]||'Off';
+ [...$('cols').children].forEach((e,i)=>e.className=mono&&(i==idx||(i==11&&idx<0))?'on':'');
+ [...$('fx').children].forEach((e,i)=>e.className=!mono&&i==idx?'on':'');
+ const a=(n*.06*br/255).toFixed(1);$('amp').textContent=`Up to about ${a} A at full white`+(a>18?'. Too much for a 20 A supply: lower the brightness.':'.')}
+function add(box,label,fn){const e=document.createElement('button');e.textContent=label;e.onclick=()=>{fn();show()};$(box).append(e);return e}
+CN.forEach((c,i)=>{const e=add('cols',i<11?'':'Off',()=>{stop();mono=true;idx=i<11?i:-1;send('C'+idx)});e.ariaLabel=c;if(i<11){e.style.background=COL[i];e.style.color=COL[i]}});
+FX.forEach((f,i)=>add('fx',f,()=>{stop();mono=false;idx=i;send('E'+i)}));
+// custom color: color wheel or typed R, G, B
+const boxes=[...document.querySelectorAll('.rgb input')],wheel=$('wheel');
+function paint(rgb){$('pick').value='#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join('')}
+function custom(rgb){stop();mono=false;idx=45;paint(rgb);send('R'+rgb);show()}
+function fromWheel(e){const r=wheel.getBoundingClientRect(),R=r.width/2;let x=e.clientX-r.left-R,y=e.clientY-r.top-R;
+ const d=Math.hypot(x,y),sat=Math.min(1,d/R);if(d>R){x*=R/d;y*=R/d}
+ const hue=(Math.atan2(x,-y)*180/Math.PI+360)%360;
+ const rgb=[5,3,1].map(k=>{const a=(k+hue/60)%6;return Math.round(255*(1-sat*Math.max(0,Math.min(a,4-a,1))))});
+ $('dot').style.left=R+x+'px';$('dot').style.top=R+y+'px';rgb.forEach((v,i)=>boxes[i].value=v);
+ stop();mono=false;idx=45;paint(rgb);show();return rgb}
+wheel.onpointerdown=e=>{wheel.setPointerCapture(e.pointerId);fromWheel(e)};
+wheel.onpointermove=e=>{if(wheel.hasPointerCapture(e.pointerId))fromWheel(e)};
+wheel.onpointerup=e=>custom(fromWheel(e));
+const typed=()=>boxes.map(b=>Math.max(0,Math.min(255,Math.round(+b.value||0))));
+// move the pointer to the spot on the wheel that matches the color
+function place([r,g,b]){const max=Math.max(r,g,b),d=max-Math.min(r,g,b),sat=max?d/max:0;
+ const hue=!d?0:60*(max==r?((g-b)/d+6)%6:max==g?(b-r)/d+2:(r-g)/d+4),a=hue*Math.PI/180;
+ $('dot').style.left=50+50*sat*Math.sin(a)+'%';$('dot').style.top=50-50*sat*Math.cos(a)+'%'}
+boxes.forEach(box=>{box.oninput=()=>{const rgb=typed();place(rgb);stop();mono=false;idx=45;paint(rgb);show()};
+ box.onchange=()=>$('go').click()});
+$('go').onclick=()=>{const rgb=typed();rgb.forEach((v,i)=>boxes[i].value=v);place(rgb);custom(rgb)};
+place(typed());
+$('n').oninput=e=>{n=+e.target.value;show()};$('n').onchange=()=>send('N'+n);
+$('b').oninput=e=>{br=+e.target.value;show()};$('b').onchange=()=>send('B'+br);
+$('con').onclick=async()=>{if(!navigator.bluetooth){$('msg').textContent='This browser has no Bluetooth. Use Chrome on Android or Bluefy on iPhone.';return}
+ try{const dev=await navigator.bluetooth.requestDevice({filters:[{services:[U+'1'+T]}]});
+  const sv=await(await dev.gatt.connect()).getPrimaryService(U+'1'+T);
+  const tx=await sv.getCharacteristic(U+'3'+T);await tx.startNotifications();
+  tx.addEventListener('characteristicvaluechanged',ev=>{const [s,m,i,c,b,max,au]=new TextDecoder().decode(ev.target.value).split(',');
+   if(i=='45'&&idx!=45)paint([255,255,255]);mono=m=='1';idx=+i;n=+c;br=+b;auto=au=='1';$('n').max=max;show()});
+  rx=await sv.getCharacteristic(U+'2'+T);$('msg').textContent='Connected to '+dev.name;$('con').textContent='Connected';send('G');stop();show();
+  dev.addEventListener('gattserverdisconnected',()=>{rx=null;stop();show();$('con').textContent='Connect';$('msg').textContent='Disconnected. Tap Connect.'})
+ }catch(e){$('msg').textContent='Not connected: '+e.message}};
+[...$('fx').children].forEach((e,i)=>e.style.setProperty('--h',i*47));
+// shuffle: the board runs it when connected, the app runs it for the preview
+function stop(){auto=false;clearInterval(timer)}
+function shuffle(){mono=false;idx=(idx+1+Math.floor(Math.random()*44))%45;show()}
+$('auto').onclick=()=>{const on=!auto;stop();auto=on;if(rx)send('A'+(on?$('sec').value:0));else if(on){shuffle();timer=setInterval(shuffle,$('sec').value*1000)}show()};
+$('sec').oninput=e=>$('sv').textContent=e.target.value;
+$('sec').onchange=()=>{if(auto){$('auto').click();$('auto').click()}};
+const tabs=[...document.querySelectorAll('nav button')];
+tabs.forEach((t,k)=>t.onclick=()=>{tabs.forEach((x,j)=>{x.classList.toggle('on',j==k);document.querySelectorAll('section')[j].classList.toggle('open',j==k)});scrollTo(0,0)});
+show();requestAnimationFrame(draw);
+if('serviceWorker' in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js');
+</script></body></html>
