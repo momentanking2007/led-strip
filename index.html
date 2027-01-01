@@ -41,6 +41,9 @@ nav button.on{background:var(--acc);color:var(--bg)}
 .rgb input{width:100%;font:inherit;text-align:center;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 #go{grid-column:1/-1;background:var(--acc);color:var(--bg);font-weight:600;padding:12px}
 nav button{font-size:13px;padding:10px 2px}
+div.card>label{display:block;margin-top:10px}
+.pair{display:flex;gap:10px;align-items:center}.pair input[type=range]{flex:1;min-width:0}
+.pair input[type=number]{width:76px;flex:none;font:inherit;text-align:center;padding:8px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 </style></head><body>
 <header><div class="row"><div id="now">Off</div><span><button id="auto">🔀 Shuffle</button> <button id="con">Connect</button></span></div><div class="stage"><canvas id="cv" width="600"></canvas></div><div id="msg" role="status">Preview only until you connect.</div></header>
 <section class="open"><h2>Colors</h2><div class="sw" id="cols"></div></section>
@@ -153,7 +156,7 @@ function draw(ms){const per=total>300?50:30,d=600/per,H=Math.ceil(total/per)*d;
  requestAnimationFrame(draw)}
 
 function send(c){if(rx)queue=queue.then(()=>rx.writeValue(new TextEncoder().encode(c))).then(()=>new Promise(r=>setTimeout(r,60))).catch(()=>$('msg').textContent='Could not send. Connect again.')}
-function show(){$('auto').className=auto?'on':'';$('nv').textContent=start+' - '+(start+n-1);$('cnt').textContent=n;$('from').max=$('to').max=total;$('from').value=start;$('to').value=start+n-1;$('bv').textContent=$('b').value=br;
+function show(){$('auto').className=auto?'on':'';$('nv').textContent=start+' - '+(start+n-1);$('cnt').textContent=n;$('from').max=$('to').max=total;$('from').value=start;$('to').value=start+n-1;$('bv').textContent=$('b').value=br;if(typeof pairs!='undefined')sync();
  document.body.style.setProperty('--glow',mono?COL[idx]||'#7c5cff':'#ff4fd8');$('now').textContent=mono?CN[idx<0?11:idx]:idx==75?'Custom':FX[idx]||'Off';
  [...$('cols').children].forEach((e,i)=>e.className=mono&&(i==idx||(i==11&&idx<0))?'on':'');
  [...$('fx').children].forEach((e,i)=>e.className=!mono&&i==idx?'on':'');
@@ -206,6 +209,14 @@ function shuffle(){mono=false;idx=(idx+1+Math.floor(Math.random()*74))%75;show()
 $('auto').onclick=()=>{const on=!auto;stop();auto=on;if(rx)send('A'+(on?$('sec').value:0));else if(on){shuffle();timer=setInterval(shuffle,$('sec').value*1000)}show()};
 $('sec').oninput=e=>$('sv').textContent=e.target.value;
 $('sec').onchange=()=>{if(auto){$('auto').click();$('auto').click()}};
+// a number box beside every slider, for typing an exact value
+const pairs=['from','to','b','sec'].map(id=>{const slider=$(id),box=document.createElement('input'),wrap=document.createElement('div');
+ box.type='number';box.inputMode='numeric';box.ariaLabel={from:'From',to:'To',b:'Brightness',sec:'Shuffle seconds'}[id];
+ wrap.className='pair';slider.before(wrap);wrap.append(slider,box);
+ slider.addEventListener('input',()=>box.value=slider.value);
+ box.onchange=()=>{if(box.value!==''){slider.value=Math.round(+box.value);slider.oninput({target:slider});slider.onchange()}sync()};
+ return [slider,box]});
+function sync(){for(const [slider,box] of pairs){box.min=slider.min;box.max=slider.max;box.value=slider.value}}
 const tabs=[...document.querySelectorAll('nav button')];
 tabs.forEach((t,k)=>t.onclick=()=>{tabs.forEach((x,j)=>{x.classList.toggle('on',j==k);document.querySelectorAll('section')[j].classList.toggle('open',j==k)});scrollTo(0,0)});
 show();requestAnimationFrame(draw);
